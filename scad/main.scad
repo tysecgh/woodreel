@@ -1077,13 +1077,19 @@ RAr_X_ALL = [
 
  
 module PART_RA_subabstract(){
+    h = boardBw;
 	difference(){
 		translate([-RA_P_xl,-RA_P_yl,0])
-		board([RAsub_N_xw,RAsub_N_yw],boardBw);
+		board([RAsub_N_xw,RAsub_N_yw],h);
 
 		// 軸
-		hole( boardBw/2,boardBw);
-	}
+		hole( boardBw/2,h);
+		// RB用切り欠き
+		cut(
+			[RA_P_xr,-RA_P_yl-_margin_],
+			[RA_P_xr2+_margin_,-RA_P_yl+boardAw+boardBw*3]
+			,h);
+        }
 
 }
 
@@ -1100,7 +1106,11 @@ module PART_RA_subi(){
 RAsubi_X_ALL = [
 	RAsubi_X_name,
 	RA_X_outrctsub,
-	RA_X_shpsub
+	RA_X_shpsub,
+	str(
+		"RB干渉切り欠き x:",RA_P_xl+RA_P_xr,"+",RA_P_xr2-RA_P_xr,
+		" y:",boardAw+boardBw*3,"+",RAsub_N_yw-(boardAw+boardBw*3)
+	)
 ];
 
 RAsubo_X_name = "PART_RA_subo";
@@ -1113,7 +1123,11 @@ module PART_RA_subo(){
 RAsubo_X_ALL = [
 	RAsubo_X_name,
 	RA_X_outrctsub,
-	RA_X_shpsub
+	RA_X_shpsub,
+	str(
+		"RB干渉切り欠き x:",RA_P_xl+RA_P_xr,"+",RA_P_xr2-RA_P_xr,
+		" y:",boardAw+boardBw*3,"+",RAsub_N_yw-(boardAw+boardBw*3)
+	)
 ];
 
 
