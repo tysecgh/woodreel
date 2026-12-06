@@ -181,8 +181,10 @@ OCc_K_w = 12; // カムオシレーション距離
 OCgs_V_r = 3; // オシレーションギアシャフト半径
 
 // OF
-OF_N_xl = OCgs_V_r+6;
-OF_N_xr = OCgs_V_r+OCc_K_w+12;
+OF_N_xshort = OCgs_V_r+6;
+OF_N_xlong = OCgs_V_r+OCc_K_w+12;
+OF_N_xl = OF_N_xshort;
+OF_N_xr = OF_N_xlong;
 OF_N_yl = 9;
 OF_N_yr = 9;
 
@@ -1568,7 +1570,7 @@ module PART_B_l1(){
 
 		// オシレーションカム受け子スペース
 		translate(B_P_ocp)
-		cut([-(OF_N_xl+OCc_K_w),-OF_N_yl],[OF_N_xr,OF_N_yr],h);
+		cut([-OF_N_xlong,-OF_N_yl],[OF_N_xlong,OF_N_yr],h);
 
 	}
 	// translate(B_P_ocp) PART_OF();
@@ -1583,9 +1585,9 @@ Bl1_X_ALL = [
 	B_X_msphp(Bl_P_pll,Bl_P_pw),
 	str("オシレーションカム受け子スペース:",
 		join([
-			B_P_xl + B_P_ocp[0]-(OF_N_xl+OCc_K_w),
-			(OF_N_xl+OCc_K_w)+OF_N_xr,
-			B_P_xr - (B_P_ocp[0]+OF_N_xr)
+			B_P_xl + (B_P_ocp[0]-OF_N_xlong),
+			OF_N_xlong*2,
+			B_P_xr - (B_P_ocp[0]+OF_N_xlong)
 		])
 	)
 ];
