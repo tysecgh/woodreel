@@ -1,0 +1,664 @@
+﻿<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <title>STL Viewer & Batch PNG Exporter</title>
+  <style>
+    body {
+      margin: 0;
+      font-family: sans-serif;
+      background: #1e2229;
+      color: #f0f2f5;
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+    }
+    header {
+      padding: 8px 14px;
+      background: #282c34;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px 14px;
+      border-bottom: 1px solid #3a3f4b;
+      font-size: 12.5px;
+    }
+    .toolbar-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px 14px;
+      width: 100%;
+    }
+    .toolbar-row + .toolbar-row {
+      padding-top: 6px;
+      border-top: 1px dashed #3a3f4b;
+    }
+    .control-group {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+    input[type="color"] {
+      width: 30px;
+      height: 24px;
+      padding: 0;
+      border: 1px solid #4b5262;
+      background: transparent;
+      cursor: pointer;
+    }
+    input[type="range"] {
+      width: 78px;
+      cursor: pointer;
+    }
+    button {
+      padding: 5px 10px;
+      border: none;
+      border-radius: 4px;
+      background: #4f8cff;
+      color: #fff;
+      cursor: pointer;
+      font-size: 12.5px;
+    }
+    button:hover:not(:disabled) {
+      background: #3b76e8;
+    }
+    button:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+    button.secondary {
+      background: #3a3f4b;
+    }
+    button.secondary:hover:not(:disabled) {
+      background: #4a505e;
+    }
+    button.active-mode {
+      background: #2ea043;
+    }
+    button.active-mode:hover:not(:disabled) {
+      background: #36b34d;
+    }
+    .badge {
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      background: #353b48;
+      color: #d6dde8;
+    }
+    .badge.batch {
+      background: #1f4d2b;
+      color: #8ce99a;
+    }
+    #drop-area {
+      flex: 1;
+      position: relative;
+      overflow: hidden;
+    }
+    #drop-area.dragover::after {
+      content: attr(data-drop-label);
+      position: absolute;
+      inset: 0;
+      background: rgba(79, 140, 255, 0.25);
+      border: 3px dashed #4f8cff;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 22px;
+      text-align: center;
+      padding: 16px;
+      pointer-events: none;
+      white-space: pre-line;
+    }
+    #hint {
+      position: absolute;
+      bottom: 12px;
+      left: 14px;
+      font-size: 12.5px;
+      color: #b0b7c3;
+      pointer-events: none;
+    }
+    #status {
+      color: #c5ccd6;
+      margin-left: auto;
+    }
+    #env-file-input {
+      display: none;
+    }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.169.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.169.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <header>
+    <div class="toolbar-row">
+      <strong>STL Viewer</strong>
+      <span id="mode-badge" class="badge">通常表示モード</span>
+      <button id="toggle-batch-mode" class="secondary" type="button">複数STL一括PNGモード: OFF</button>
+      <button id="save-png" type="button">現在の画面をPNG保存</button>
+
+      <div class="control-group">
+        <label for="model-color">表示色:</label>
+        <input id="model-color" type="color" value="#61afef" />
+      </div>
+
+      <div class="control-group">
+        <label for="bg-color">背景色:</label>
+        <input id="bg-color" type="color" value="#23272e" />
+      </div>
+
+      <div class="control-group">
+        <label for="contrast-range">コントラスト:</label>
+        <input id="contrast-range" type="range" min="0.5" max="2.0" step="0.05" value="1.0" />
+        <span id="contrast-value">1.00</span>
+      </div>
+
+      <div class="control-group">
+        <label for="shading-range">向きの濃淡:</label>
+        <input id="shading-range" type="range" min="0" max="2.0" step="0.05" value="1.0" />
+        <span id="shading-value">1.00</span>
+      </div>
+
+      <div class="control-group">
+        <label for="grid-toggle">
+          <input id="grid-toggle" type="checkbox" checked />
+          格子
+        </label>
+      </div>
+
+      <button id="reset-view" class="secondary" type="button">表示リセット</button>
+      <span id="status">STLファイルをドラッグ＆ドロップしてください</span>
+    </div>
+
+    <div class="toolbar-row">
+      <strong>撮影環境プリセット:</strong>
+      <button id="save-local-env" class="secondary" type="button">ブラウザに保存</button>
+      <button id="load-local-env" class="secondary" type="button">ブラウザから読込</button>
+      <button id="export-env-json" class="secondary" type="button">JSON書き出し</button>
+      <button id="import-env-json" class="secondary" type="button">JSON読み込み</button>
+      <input id="env-file-input" type="file" accept=".json,application/json" />
+      <span id="env-info" style="color:#9aa3b2;">カメラ位置・注視点・色・濃淡・コントラスト・格子を保存</span>
+    </div>
+  </header>
+
+  <div id="drop-area" data-drop-label=".stl ファイルをここにドロップ">
+    <div id="hint">左ドラッグ: 回転 / 右ドラッグ: 平行移動 / ホイール: ズーム（一括PNGモード時は複数.stlをドロップして自動保存）</div>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { STLLoader } from 'three/addons/loaders/STLLoader.js';
+
+    const STORAGE_KEY = 'stl_viewer_saved_environment_v1';
+
+    const container = document.getElementById('drop-area');
+    const toggleBatchBtn = document.getElementById('toggle-batch-mode');
+    const modeBadge = document.getElementById('mode-badge');
+    const savePngBtn = document.getElementById('save-png');
+    const colorInput = document.getElementById('model-color');
+    const bgColorInput = document.getElementById('bg-color');
+    const contrastRange = document.getElementById('contrast-range');
+    const contrastValue = document.getElementById('contrast-value');
+    const shadingRange = document.getElementById('shading-range');
+    const shadingValue = document.getElementById('shading-value');
+    const gridToggle = document.getElementById('grid-toggle');
+    const resetBtn = document.getElementById('reset-view');
+    const statusEl = document.getElementById('status');
+    const envInfoEl = document.getElementById('env-info');
+
+    const saveLocalEnvBtn = document.getElementById('save-local-env');
+    const loadLocalEnvBtn = document.getElementById('load-local-env');
+    const exportEnvJsonBtn = document.getElementById('export-env-json');
+    const importEnvJsonBtn = document.getElementById('import-env-json');
+    const envFileInput = document.getElementById('env-file-input');
+
+    const DEFAULT_COLOR = '#61afef';
+    const DEFAULT_BG_COLOR = '#23272e';
+    const DEFAULT_CONTRAST = 1.0;
+    const DEFAULT_SHADING = 1.0;
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(DEFAULT_BG_COLOR);
+
+    const camera = new THREE.PerspectiveCamera(
+      45,
+      container.clientWidth / container.clientHeight,
+      0.1,
+      10000
+    );
+    camera.position.set(100, 100, 100);
+
+    const renderer = new THREE.WebGLRenderer({
+      antialias: true,
+      preserveDrawingBuffer: true
+    });
+    renderer.setSize(container.clientWidth, container.clientHeight);
+    renderer.setPixelRatio(window.devicePixelRatio);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = DEFAULT_CONTRAST;
+    container.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.7);
+    scene.add(ambientLight);
+
+    const dirLight1 = new THREE.DirectionalLight(0xffffff, 1.1);
+    dirLight1.position.set(100, 200, 150);
+    scene.add(dirLight1);
+
+    const dirLight2 = new THREE.DirectionalLight(0x88aaff, 0.45);
+    dirLight2.position.set(-100, -100, -100);
+    scene.add(dirLight2);
+
+    const grid = new THREE.GridHelper(200, 20, 0x4b5262, 0x363b46);
+    grid.visible = gridToggle.checked;
+    scene.add(grid);
+
+    let currentMesh = null;
+    let currentFileName = 'model';
+    let lastMaxDim = 100;
+    let batchMode = false;
+    let isProcessing = false;
+    let hasCustomCamera = false;
+
+    const loader = new STLLoader();
+
+    function applyShadingStrength(strength) {
+      dirLight1.intensity = strength * 1.1;
+      dirLight2.intensity = strength * 0.45;
+      ambientLight.intensity = Math.max(0.15, 1.15 - strength * 0.45);
+      shadingValue.textContent = strength.toFixed(2);
+    }
+
+    function fitCameraToSize(maxDim) {
+      const dist = (maxDim || 1) * 1.8;
+      camera.position.set(dist, dist * 0.8, dist);
+      controls.target.set(0, 0, 0);
+      controls.update();
+      hasCustomCamera = false;
+    }
+
+    // ユーザーがカメラを動かしたら固定フラグを立てる（一括PNG時に指定カメラ位置を維持するため）
+    controls.addEventListener('start', () => {
+      hasCustomCamera = true;
+    });
+
+    function getCurrentEnvironment() {
+      return {
+        version: 1,
+        camera: {
+          position: camera.position.toArray(),
+          target: controls.target.toArray(),
+          fov: camera.fov,
+          hasCustomCamera: true
+        },
+        appearance: {
+          modelColor: colorInput.value,
+          bgColor: bgColorInput.value,
+          contrast: parseFloat(contrastRange.value),
+          shading: parseFloat(shadingRange.value),
+          gridVisible: gridToggle.checked
+        }
+      };
+    }
+
+    function applyEnvironment(env) {
+      if (!env || typeof env !== 'object') return;
+
+      if (env.appearance) {
+        if (typeof env.appearance.modelColor === 'string') {
+          colorInput.value = env.appearance.modelColor;
+          if (currentMesh) {
+            currentMesh.material.color.set(env.appearance.modelColor);
+          }
+        }
+        if (typeof env.appearance.bgColor === 'string') {
+          bgColorInput.value = env.appearance.bgColor;
+          scene.background.set(env.appearance.bgColor);
+        }
+        if (typeof env.appearance.contrast === 'number') {
+          contrastRange.value = String(env.appearance.contrast);
+          renderer.toneMappingExposure = env.appearance.contrast;
+          contrastValue.textContent = env.appearance.contrast.toFixed(2);
+        }
+        if (typeof env.appearance.shading === 'number') {
+          shadingRange.value = String(env.appearance.shading);
+          applyShadingStrength(env.appearance.shading);
+        }
+        if (typeof env.appearance.gridVisible === 'boolean') {
+          gridToggle.checked = env.appearance.gridVisible;
+          grid.visible = env.appearance.gridVisible;
+        }
+      }
+
+      if (env.camera) {
+        if (typeof env.camera.fov === 'number') {
+          camera.fov = env.camera.fov;
+          camera.updateProjectionMatrix();
+        }
+        if (Array.isArray(env.camera.position) && env.camera.position.length === 3) {
+          camera.position.fromArray(env.camera.position);
+        }
+        if (Array.isArray(env.camera.target) && env.camera.target.length === 3) {
+          controls.target.fromArray(env.camera.target);
+        }
+        controls.update();
+        hasCustomCamera = true;
+      }
+
+      renderer.render(scene, camera);
+    }
+
+    function updateDropLabel() {
+      if (batchMode) {
+        container.setAttribute(
+          'data-drop-label',
+          '複数 .stl ファイルをドロップ\n現在の撮影環境のまま順次 PNG 保存します'
+        );
+      } else {
+        container.setAttribute('data-drop-label', '.stl ファイルをここにドロップ');
+      }
+    }
+
+    function setBusyState(busy) {
+      isProcessing = busy;
+      savePngBtn.disabled = busy;
+      toggleBatchBtn.disabled = busy;
+      resetBtn.disabled = busy;
+      saveLocalEnvBtn.disabled = busy;
+      loadLocalEnvBtn.disabled = busy;
+      exportEnvJsonBtn.disabled = busy;
+      importEnvJsonBtn.disabled = busy;
+    }
+
+    function loadSTLBuffer(arrayBuffer, fileName, options = { autoFitIfNoCustomCamera: true }) {
+      const geometry = loader.parse(arrayBuffer);
+      geometry.computeVertexNormals();
+      geometry.center();
+
+      const material = new THREE.MeshStandardMaterial({
+        color: new THREE.Color(colorInput.value),
+        metalness: 0.15,
+        roughness: 0.45
+      });
+
+      if (currentMesh) {
+        scene.remove(currentMesh);
+        currentMesh.geometry.dispose();
+        currentMesh.material.dispose();
+      }
+
+      currentMesh = new THREE.Mesh(geometry, material);
+
+      geometry.computeBoundingBox();
+      const box = geometry.boundingBox;
+      const size = new THREE.Vector3();
+      box.getSize(size);
+      lastMaxDim = Math.max(size.x, size.y, size.z) || 1;
+
+      if (!hasCustomCamera && options.autoFitIfNoCustomCamera) {
+        fitCameraToSize(lastMaxDim);
+      } else {
+        controls.update();
+      }
+
+      scene.add(currentMesh);
+      currentFileName = fileName.replace(/\.stl$/i, '') || 'model';
+      renderer.render(scene, camera);
+    }
+
+    function downloadCanvasAsPng(baseName) {
+      renderer.render(scene, camera);
+      const dataUrl = renderer.domElement.toDataURL('image/png');
+      const link = document.createElement('a');
+      link.href = dataUrl;
+      link.download = `${baseName}.png`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    }
+
+    function readFileAsArrayBuffer(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = (ev) => resolve(ev.target.result);
+        reader.onerror = () => reject(new Error(`読み込み失敗: ${file.name}`));
+        reader.readAsArrayBuffer(file);
+      });
+    }
+
+    function waitMs(ms) {
+      return new Promise((resolve) => setTimeout(resolve, ms));
+    }
+
+    async function processBatchSTLFiles(stlFiles) {
+      if (stlFiles.length === 0) {
+        statusEl.textContent = '.stl ファイルが見つかりませんでした';
+        return;
+      }
+
+      setBusyState(true);
+      // 撮影環境を維持するため、指定済みのカメラ位置・注視点をそのまま保持する
+      hasCustomCamera = true;
+
+      try {
+        for (let i = 0; i < stlFiles.length; i++) {
+          const file = stlFiles[i];
+          statusEl.textContent = `一括PNG出力中 (${i + 1}/${stlFiles.length}): ${file.name}`;
+          const buffer = await readFileAsArrayBuffer(file);
+          loadSTLBuffer(buffer, file.name, { autoFitIfNoCustomCamera: false });
+
+          // 描画反映とブラウザの連続ダウンロード処理のための小休止
+          await waitMs(60);
+          const outName = file.name.replace(/\.stl$/i, '') || `model_${i + 1}`;
+          downloadCanvasAsPng(outName);
+          await waitMs(220);
+        }
+        statusEl.textContent = `一括PNG出力が完了しました（${stlFiles.length}件）`;
+      } catch (err) {
+        statusEl.textContent = err?.message || '一括処理中にエラーが発生しました';
+      } finally {
+        setBusyState(false);
+      }
+    }
+
+    // モード切り替え
+    toggleBatchBtn.addEventListener('click', () => {
+      batchMode = !batchMode;
+      if (batchMode) {
+        toggleBatchBtn.textContent = '複数STL一括PNGモード: ON';
+        toggleBatchBtn.classList.add('active-mode');
+        modeBadge.textContent = '複数STL一括PNGモード';
+        modeBadge.classList.add('batch');
+        statusEl.textContent = '一括PNGモード: 複数の .stl をドロップすると現在の環境で順次PNG保存します';
+      } else {
+        toggleBatchBtn.textContent = '複数STL一括PNGモード: OFF';
+        toggleBatchBtn.classList.remove('active-mode');
+        modeBadge.textContent = '通常表示モード';
+        modeBadge.classList.remove('batch');
+        statusEl.textContent = '通常モード: .stl ファイルをドラッグ＆ドロップしてください';
+      }
+      updateDropLabel();
+    });
+
+    // 表示色・背景色・コントラスト・濃淡・格子
+    colorInput.addEventListener('input', (e) => {
+      if (currentMesh) {
+        currentMesh.material.color.set(e.target.value);
+      }
+    });
+
+    bgColorInput.addEventListener('input', (e) => {
+      scene.background.set(e.target.value);
+    });
+
+    contrastRange.addEventListener('input', (e) => {
+      const val = parseFloat(e.target.value);
+      renderer.toneMappingExposure = val;
+      contrastValue.textContent = val.toFixed(2);
+    });
+
+    shadingRange.addEventListener('input', (e) => {
+      const val = parseFloat(e.target.value);
+      applyShadingStrength(val);
+    });
+
+    gridToggle.addEventListener('change', (e) => {
+      grid.visible = e.target.checked;
+    });
+
+    // リセット
+    resetBtn.addEventListener('click', () => {
+      colorInput.value = DEFAULT_COLOR;
+      if (currentMesh) {
+        currentMesh.material.color.set(DEFAULT_COLOR);
+      }
+
+      bgColorInput.value = DEFAULT_BG_COLOR;
+      scene.background.set(DEFAULT_BG_COLOR);
+
+      contrastRange.value = String(DEFAULT_CONTRAST);
+      renderer.toneMappingExposure = DEFAULT_CONTRAST;
+      contrastValue.textContent = DEFAULT_CONTRAST.toFixed(2);
+
+      shadingRange.value = String(DEFAULT_SHADING);
+      applyShadingStrength(DEFAULT_SHADING);
+
+      camera.fov = 45;
+      camera.updateProjectionMatrix();
+      fitCameraToSize(lastMaxDim);
+      envInfoEl.textContent = '表示環境を初期値にリセットしました';
+    });
+
+    // ブラウザ内（localStorage）への保存・読込
+    saveLocalEnvBtn.addEventListener('click', () => {
+      try {
+        const env = getCurrentEnvironment();
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(env));
+        envInfoEl.textContent = '現在の表示環境をブラウザに保存しました';
+      } catch (e) {
+        envInfoEl.textContent = 'ブラウザへの保存に失敗しました';
+      }
+    });
+
+    loadLocalEnvBtn.addEventListener('click', () => {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) {
+          envInfoEl.textContent = '保存済みの表示環境がありません';
+          return;
+        }
+        const env = JSON.parse(raw);
+        applyEnvironment(env);
+        envInfoEl.textContent = 'ブラウザから表示環境を読み込みました';
+      } catch (e) {
+        envInfoEl.textContent = '保存データの読み込みに失敗しました';
+      }
+    });
+
+    // JSONファイル書き出し・読み込み
+    exportEnvJsonBtn.addEventListener('click', () => {
+      const env = getCurrentEnvironment();
+      const blob = new Blob([JSON.stringify(env, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'stl_view_environment.json';
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+      envInfoEl.textContent = 'stl_view_environment.json を書き出しました';
+    });
+
+    importEnvJsonBtn.addEventListener('click', () => {
+      envFileInput.value = '';
+      envFileInput.click();
+    });
+
+    envFileInput.addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      try {
+        const text = await file.text();
+        const env = JSON.parse(text);
+        applyEnvironment(env);
+        envInfoEl.textContent = `環境JSONを読み込みました: ${file.name}`;
+      } catch (err) {
+        envInfoEl.textContent = 'JSONファイルの読み込みに失敗しました';
+      }
+    });
+
+    // ドラッグ＆ドロップ処理
+    ['dragenter', 'dragover'].forEach((eventName) => {
+      container.addEventListener(eventName, (e) => {
+        e.preventDefault();
+        if (!isProcessing) {
+          container.classList.add('dragover');
+        }
+      });
+    });
+
+    ['dragleave', 'drop'].forEach((eventName) => {
+      container.addEventListener(eventName, (e) => {
+        e.preventDefault();
+        container.classList.remove('dragover');
+      });
+    });
+
+    container.addEventListener('drop', async (e) => {
+      if (isProcessing) return;
+      const files = Array.from(e.dataTransfer?.files || []);
+      if (files.length === 0) return;
+
+      const stlFiles = files.filter((f) => f.name.toLowerCase().endsWith('.stl'));
+
+      if (batchMode || stlFiles.length > 1) {
+        await processBatchSTLFiles(stlFiles);
+        return;
+      }
+
+      const file = stlFiles[0];
+      if (!file) {
+        statusEl.textContent = '.stl ファイルを選択してください';
+        return;
+      }
+
+      const buffer = await readFileAsArrayBuffer(file);
+      loadSTLBuffer(buffer, file.name, { autoFitIfNoCustomCamera: true });
+      statusEl.textContent = `読み込み完了: ${file.name}`;
+    });
+
+    // 単体PNG保存
+    savePngBtn.addEventListener('click', () => {
+      downloadCanvasAsPng(currentFileName);
+      statusEl.textContent = `PNGを保存しました: ${currentFileName}.png`;
+    });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = container.clientWidth / container.clientHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(container.clientWidth, container.clientHeight);
+    });
+
+    applyShadingStrength(DEFAULT_SHADING);
+    updateDropLabel();
+
+    function animate() {
+      requestAnimationFrame(animate);
+      controls.update();
+      renderer.render(scene, camera);
+    }
+    animate();
+  </script>
+</body>
+</html>
